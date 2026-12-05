@@ -1,0 +1,27 @@
+name: Load Test & Scale
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'URL сервера для теста (например, http://95.161.123.45:8082)'
+        required: true
+        type: string
+      request_count:
+        description: 'Количество запросов'
+        required: false
+        default: '10'
+        type: string
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate load
+        run: |
+          echo "Sending ${{ github.event.inputs.request_count }} requests to ${{ github.event.inputs.target_url }}"
+          for i in $(seq 1 ${{ github.event.inputs.request_count }}); do
+            curl -s -o /dev/null -w "Request $i: HTTP %{http_code}\n" ${{ github.event.inputs.target_url }}
+            sleep 0.5
+          done
+          echo "Load test completed"
