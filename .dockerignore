@@ -1,0 +1,26 @@
+# Git
+.git
+.gitignore
+
+# GitHub
+.github
+.nojekyll
+
+# Документация
+README.md
+LICENSE
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+
+# Docker файлы (не нужны внутри образа)
+Dockerfile
+docker-compose.yml
+.dockerignore
