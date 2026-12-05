@@ -2,55 +2,49 @@
 
 # === НАСТРОЙКИ ===
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-LOG_LINES=50
-SCALE_THRESHOLD=3
-SCALE_DOWN_THRESHOLD=2
+SCALE_UP_THRESHOLD=5
+SCALE_DOWN_THRESHOLD=1
+MAX_CONTAINERS=3
+MIN_CONTAINERS=1
 CHECK_INTERVAL=10
-COOLDOWN=60
+
+STATE_FILE="/tmp/ny_monitor_last_count"
 
 # === ФУНКЦИИ ===
 
-# Подсчёт запросов в логах
-count_requests() {
+get_total_requests() {
     cd "$PROJECT_DIR"
-    docker compose logs --tail=$LOG_LINES --no-color 2>/dev/null | \
-        grep "GET / HTTP" | \
-        wc -l
+    docker compose logs --no-color 2>/dev/null | grep -c "GET / HTTP"
 }
 
-# Масштабирование вверх
-scale_up() {
-    local current_scale=$(docker compose ps -q | wc -l)
-    if [ $current_scale -lt 2 ]; then
-        echo "[$(date)] Scaling up to 2 containers"
-        cd "$PROJECT_DIR"
-        docker compose up -d --scale app=2
-    fi
-}
-
-# Масштабирование вниз
-scale_down() {
-    local current_scale=$(docker compose ps -q | wc -l)
-    if [ $current_scale -gt 1 ]; then
-        echo "[$(date)] Scaling down to 1 container"
-        cd "$PROJECT_DIR"
-        docker compose up -d --scale app=1
-    fi
+get_current_scale() {
+    cd "$PROJECT_DIR"
+    docker compose ps -q app 2>/dev/null | wc -l
 }
 
 # === ОСНОВНОЙ ЦИКЛ ===
 echo "[$(date)] Monitor started"
 
 while true; do
-    requests=$(count_requests)
-    echo "[$(date)] Requests in last $LOG_LINES lines: $requests"
-    
-    if [ $requests -ge $SCALE_THRESHOLD ]; then
-        scale_up
-        sleep $COOLDOWN
-    elif [ $requests -le $SCALE_DOWN_THRESHOLD ]; then
-        scale_down
+    total=$(get_total_requests)
+    last=$(cat "$STATE_FILE" 2>/dev/null || echo 0)
+    delta=$((total - last))
+    echo "$total" > "$STATE_FILE"
+
+    current_scale=$(get_current_scale)
+    echo "[$(date)] New requests: $delta | Current scale: $current_scale"
+
+    if [ $delta -ge $SCALE_UP_THRESHOLD ] && [ $current_scale -lt $MAX_CONTAINERS ]; then
+        new_scale=$((current_scale + 1))
+        echo "[$(date)] Scaling up to $new_scale"
+        cd "$PROJECT_DIR"
+        docker compose up -d --scale app=$new_scale
+    elif [ $delta -le $SCALE_DOWN_THRESHOLD ] && [ $current_scale -gt $MIN_CONTAINERS ]; then
+        new_scale=$((current_scale - 1))
+        echo "[$(date)] Scaling down to $new_scale"
+        cd "$PROJECT_DIR"
+        docker compose up -d --scale app=$new_scale
     fi
-    
+
     sleep $CHECK_INTERVAL
 done
